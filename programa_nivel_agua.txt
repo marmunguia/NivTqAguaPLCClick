@@ -1,0 +1,327 @@
+================================================================================
+  PROGRAMA LADDER - PLC CLICK CO-02DD2-D
+  Medición de Nivel de Agua en Tanque
+  Sensor: ALS-MPM-2F (4-20mA, 0-5m)
+================================================================================
+  Software: Click Programming Software v3.x
+  CPU: CO-02DD2-D
+  Módulo Analógico: C0-04AD-1 (Slot 1)
+================================================================================
+
+
+========================================
+  RUNG 0 - CONFIGURACIÓN INICIAL
+  (Se ejecuta solo en el primer scan)
+========================================
+
+  Descripción: Inicializar setpoints por defecto al encender el PLC.
+  Usar el bit de primer scan (SC1 / SP1) del PLC Click.
+
+    ┌──┤SP1├──────────────────────────────────────────────────────────────(MOV)─┐
+    │  1er Scan                                      Mover 4500 → DS003        │
+    │                                                (Setpoint Nivel Alto=4.5m)│
+    ├─────────────────────────────────────────────────────────────────────(MOV)─┤
+    │                                                Mover 500 → DS004         │
+    │                                                (Setpoint Nivel Bajo=0.5m)│
+    ├─────────────────────────────────────────────────────────────────────(MOV)─┤
+    │                                                Mover 1000 → DS005        │
+    │                                                (Setpoint Bomba ON=1.0m)  │
+    ├─────────────────────────────────────────────────────────────────────(MOV)─┤
+    │                                                Mover 4000 → DS006        │
+    │                                                (Setpoint Bomba OFF=4.0m) │
+    └──────────────────────────────────────────────────────────────────────────┘
+
+  En Click Programming Software:
+  - Usar instrucción MOV (Move)
+  - Fuente: Constante (KD)
+  - Destino: DS003, DS004, DS005, DS006
+
+
+========================================
+  RUNG 1 - ARRANQUE / PARO DEL SISTEMA
+========================================
+
+  Descripción: Circuito de enclavamiento Start/Stop.
+  X001 = Start, X002 = Stop (NC), C001 = Sistema habilitado.
+
+    ┌──┤X001├──┬──────────┤X002├──────────────────────────────────────(C001)────┐
+    │  Start   │           Stop                                    Sistema ON   │
+    │          │           (NC)                                                 │
+    │   ┌──────┘                                                                │
+    ├──┤C001├──┘                                                                │
+    │  Retención                                                                │
+    └───────────────────────────────────────────────────────────────────────────┘
+
+  En Click Programming Software:
+  - X001: Contacto NO (Normally Open)
+  - X002: Contacto NC (Normally Closed) - Paro de emergencia
+  - C001: Bobina de salida (retención/enclavamiento)
+
+
+========================================
+  RUNG 2 - SELECCIÓN MODO AUTO/MANUAL
+========================================
+
+  Descripción: X004 determina el modo de operación.
+  X004 ON = Automático, X004 OFF = Manual.
+
+    ┌──┤C001├────┤X004├───────────────────────────────────────────────(C002)────┐
+    │  Sist ON   Auto/Man                                          Modo Auto   │
+    └───────────────────────────────────────────────────────────────────────────┘
+
+  En Click Programming Software:
+  - C001: Contacto NO (sistema debe estar habilitado)
+  - X004: Contacto NO (selector Auto/Manual)
+  - C002: Bobina de salida
+
+
+========================================
+  RUNG 3 - LECTURA DEL SENSOR ANALÓGICO
+========================================
+
+  Descripción: Leer el valor del canal analógico 1 (AD1) del módulo
+  C0-04AD-1 y almacenarlo en DS001.
+
+  CONFIGURACIÓN DEL MÓDULO ANALÓGICO C0-04AD-1:
+  - En Click Programming Software → Setup → Analog I/O
+  - Canal 1: Modo Corriente (4-20mA)
+  - Rango de datos: 0 a 4095 (12 bits)
+  - 4 mA  = valor 0    = 0 metros
+  - 20 mA = valor 4095  = 5 metros
+
+    ┌──┤C001├─────────────────────────────────────────────────────────(MOV)─────┐
+    │  Sist ON                                       Mover AD1 → DS001         │
+    │                                                (Lectura cruda del sensor) │
+    └───────────────────────────────────────────────────────────────────────────┘
+
+  En Click Programming Software:
+  - Usar instrucción MOV (Move)
+  - Fuente: AD1 (Entrada analógica canal 1)
+  - Destino: DS001
+
+
+========================================
+  RUNG 4 - ESCALAMIENTO A MILÍMETROS
+========================================
+
+  Descripción: Convertir el valor crudo (0-4095) a nivel en mm (0-5000).
+  Fórmula: Nivel_mm = (DS001 × 5000) / 4095
+
+  Usamos la instrucción SCALE del Click PLC:
+  - Input: DS001 (0 - 4095)
+  - Output: DS002 (0 - 5000 mm)
+
+    ┌──┤C001├─────────────────────────────────────────────────────────(SCALE)───┐
+    │  Sist ON                                                                  │
+    │                                         Fuente:    DS001                  │
+    │                                         In Min:    0                      │
+    │                                         In Max:    4095                   │
+    │                                         Out Min:   0                      │
+    │                                         Out Max:   5000                   │
+    │                                         Destino:   DS002                  │
+    │                                         (Nivel en milímetros)             │
+    └───────────────────────────────────────────────────────────────────────────┘
+
+  En Click Programming Software:
+  - Usar instrucción SCALE (Escalar)
+  - Fuente: DS001
+  - Rango entrada: 0 a 4095
+  - Rango salida: 0 a 5000
+  - Destino: DS002
+
+  NOTA: DS002 contendrá el nivel en milímetros.
+        Ej: DS002 = 2500 significa nivel = 2.500 metros
+
+
+========================================
+  RUNG 5 - ALARMA DE NIVEL ALTO
+========================================
+
+  Descripción: Si el nivel supera el setpoint alto (DS003 = 4500mm = 4.5m),
+  activar alarma de nivel alto.
+
+    ┌──┤C001├────┤DS002 >= DS003├─────────────────────────────────────(Y002)────┐
+    │  Sist ON    Nivel >= SP Alto                                 Alarma Hi   │
+    ├─────────────────────────────────────────────────────────────────(C003)────┤
+    │                                                              Bit Alarma  │
+    └───────────────────────────────────────────────────────────────────────────┘
+
+  En Click Programming Software:
+  - Usar instrucción de comparación: GE (Greater or Equal)
+  - Comparar DS002 >= DS003
+  - Si verdadero: activar Y002 (salida alarma) y C003 (bit alarma)
+
+
+========================================
+  RUNG 6 - ALARMA DE NIVEL BAJO
+========================================
+
+  Descripción: Si el nivel está por debajo del setpoint bajo
+  (DS004 = 500mm = 0.5m), activar alarma de nivel bajo.
+
+    ┌──┤C001├────┤DS002 <= DS004├─────────────────────────────────────(Y003)────┐
+    │  Sist ON    Nivel <= SP Bajo                                 Alarma Lo   │
+    ├─────────────────────────────────────────────────────────────────(C003)────┤
+    │                                                              Bit Alarma  │
+    └───────────────────────────────────────────────────────────────────────────┘
+
+  En Click Programming Software:
+  - Usar instrucción de comparación: LE (Less or Equal)
+  - Comparar DS002 <= DS004
+  - Si verdadero: activar Y003 (salida alarma) y C003 (bit alarma)
+
+
+========================================
+  RUNG 7 - RESET DE ALARMAS
+========================================
+
+  Descripción: X003 resetea las alarmas cuando el nivel vuelve
+  a rango normal.
+
+    ┌──┤X003├────┤/C003├──────────────────────────────────────────────(RST)─────┐
+    │  Reset     No Alarma                                     Reset Y002      │
+    ├─────────────────────────────────────────────────────────────────(RST)─────┤
+    │                                                          Reset Y003      │
+    └───────────────────────────────────────────────────────────────────────────┘
+
+  En Click Programming Software:
+  - X003: Contacto NO (botón de reset)
+  - /C003: Contacto NC (verificar que la condición de alarma ya no existe)
+  - RST: Instrucción Reset para Y002 y Y003
+
+
+========================================
+  RUNG 8 - CONTROL DE BOMBA (MODO AUTO)
+  Llenado automático con histéresis
+========================================
+
+  Descripción: En modo automático, la bomba se enciende cuando el nivel
+  baja del setpoint de bomba ON (DS005 = 1000mm) y se apaga cuando
+  alcanza el setpoint de bomba OFF (DS006 = 4000mm).
+
+  Encendido de bomba (nivel bajo):
+    ┌──┤C002├────┤DS002 <= DS005├──┬──────────────────────────────────(Y001)────┐
+    │  Auto       Nivel <= SP ON   │                                Bomba ON   │
+    │                              │                                            │
+    │   ┌──────────────────────────┘                                            │
+    ├──┤Y001├────┤DS002 < DS006├───┘                                            │
+    │  Retención  Nivel < SP OFF                                                │
+    │             (Mantener bomba mientras nivel < SP OFF)                       │
+    └───────────────────────────────────────────────────────────────────────────┘
+
+  En Click Programming Software:
+  - Rama 1: C002 (Auto) AND (DS002 <= DS005) → Enciende bomba
+  - Rama 2: Y001 (retención) AND (DS002 < DS006) → Mantiene bomba
+  - Cuando DS002 >= DS006 (4000mm), la retención se rompe y bomba se apaga
+  - Histéresis: ON a 1.0m, OFF a 4.0m (evita ciclos rápidos)
+
+
+========================================
+  RUNG 9 - CONTROL DE VÁLVULA (MODO AUTO)
+  Descarga automática por nivel alto
+========================================
+
+  Descripción: En modo automático, abrir válvula de descarga si el
+  nivel supera el setpoint alto como protección adicional.
+
+    ┌──┤C002├────┤DS002 >= DS003├─────────────────────────────────────(Y004)────┐
+    │  Auto       Nivel >= SP Alto                                 Válvula ON  │
+    └───────────────────────────────────────────────────────────────────────────┘
+
+
+========================================
+  RUNG 10 - CONTROL MANUAL DE BOMBA
+========================================
+
+  Descripción: En modo manual, el operador controla la bomba directamente.
+
+    ┌──┤C001├────┤/C002├────┤X001├────────────────────────────────────(Y001)────┐
+    │  Sist ON   Manual     Start                                  Bomba ON    │
+    └───────────────────────────────────────────────────────────────────────────┘
+
+  NOTA: En modo manual, la bomba se activa solo mientras se mantiene
+  presionado el botón de Start (X001). Sin retención por seguridad.
+
+
+========================================
+  RUNG 11 - FIN DE PROGRAMA
+========================================
+
+    ┌────────────────────────────────────────────────────────────────(END)──────┐
+    └───────────────────────────────────────────────────────────────────────────┘
+
+
+================================================================================
+  INSTRUCCIONES DE CONFIGURACIÓN EN CLICK PROGRAMMING SOFTWARE
+================================================================================
+
+  1. CREAR NUEVO PROYECTO:
+     - Abrir Click Programming Software
+     - File → New Project
+     - Seleccionar CPU: C0-02DD2-D
+     - Agregar módulo: C0-04AD-1 en Slot 1
+
+  2. CONFIGURAR MÓDULO ANALÓGICO:
+     - Setup → Analog I/O Modules
+     - Slot 1: C0-04AD-1
+     - Canal 1 (CH1): Habilitado
+     - Tipo de señal: 4-20mA (Corriente)
+     - Formato de datos: 0-4095 (12 bits sin signo)
+     - Filtro: 4 muestras (recomendado para estabilidad)
+
+  3. CONFIGURAR COMUNICACIÓN (opcional para HMI):
+     - Setup → Communication
+     - Puerto 1 (RS232): Modbus RTU, 9600, 8, N, 1
+     - Dirección del esclavo: 1
+
+  4. INGRESAR EL PROGRAMA LADDER:
+     - Transcribir cada RUNG como se describe arriba
+     - Verificar direcciones de I/O
+     - Compilar y verificar errores
+
+  5. DESCARGAR AL PLC:
+     - Conectar cable de programación (USB o serial)
+     - Click en "Write to PLC"
+     - Poner PLC en modo RUN
+
+  6. VERIFICACIÓN:
+     - Monitorear DS001 (valor crudo: debe estar entre 0-4095)
+     - Monitorear DS002 (nivel en mm: debe estar entre 0-5000)
+     - Verificar que 4mA del sensor corresponda a ~0mm
+     - Verificar que 20mA del sensor corresponda a ~5000mm
+
+
+================================================================================
+  TABLA DE ESCALAMIENTO DE REFERENCIA
+================================================================================
+
+  ┌────────────┬──────────────┬───────────────┬──────────────┐
+  │ Corriente  │ Valor ADC    │ Nivel (mm)    │ Nivel (m)    │
+  │ (mA)       │ (0-4095)     │ (0-5000)      │ (0-5.0)      │
+  ├────────────┼──────────────┼───────────────┼──────────────┤
+  │  4.00      │     0        │      0        │  0.000       │
+  │  6.00      │   512        │    625        │  0.625       │
+  │  8.00      │  1024        │   1250        │  1.250       │
+  │ 10.00      │  1536        │   1875        │  1.875       │
+  │ 12.00      │  2048        │   2500        │  2.500       │
+  │ 14.00      │  2560        │   3125        │  3.125       │
+  │ 16.00      │  3072        │   3750        │  3.750       │
+  │ 18.00      │  3584        │   4375        │  4.375       │
+  │ 20.00      │  4095        │   5000        │  5.000       │
+  └────────────┴──────────────┴───────────────┴──────────────┘
+
+
+================================================================================
+  LISTA DE MATERIALES
+================================================================================
+
+  1. PLC Click C0-02DD2-D (CPU con 8DI/6DO)
+  2. Módulo analógico C0-04AD-1 (4 entradas analógicas)
+  3. Sensor ALS-MPM-2F (4-20mA, 0-5m, 24VDC)
+  4. Fuente de alimentación 24VDC / 2A mínimo
+  5. Cable apantallado 2 conductores (para señal analógica)
+  6. Cable de programación USB (C0-CBL-USB)
+  7. Terminales, riel DIN, canaleta, borneras
+  8. Gabinete eléctrico IP65 (para ambiente húmedo)
+
+================================================================================

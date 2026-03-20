@@ -1,0 +1,149 @@
+================================================================================
+  DIAGRAMA DE CONEXIONES - PLC CLICK CO-02DD2-D + SENSOR ALS-MPM-2F
+  Medición de Nivel de Agua en Tanque (0 - 5 metros)
+================================================================================
+
+  FUENTE 24VDC
+  ┌─────────────┐
+  │   24 VDC    │
+  │  POWER      │
+  │  SUPPLY     │
+  │             │
+  │  (+24V) ●───┼──────────┬──────────────────────────────────┐
+  │             │          │                                  │
+  │  (GND)  ●───┼────┐     │                                  │
+  │             │    │     │                                  │
+  └─────────────┘    │     │                                  │
+                     │     │                                  │
+                     │     │                                  │
+  SENSOR DE NIVEL    │     │     PLC CLICK CO-02DD2-D         │
+  ALS-MPM-2F         │     │     ┌─────────────────────┐      │
+  (4-20mA, 24VDC)   │     │     │                     │      │
+  ┌──────────────┐   │     │     │  MÓDULO ANALÓGICO   │      │
+  │              │   │     │     │  C0-04AD-1          │      │
+  │  Rango:      │   │     │     │  (Canal 1)          │      │
+  │  0-5 metros  │   │     │     │                     │      │
+  │              │   │     │     │  CH1+ (I1+) ●───────┼──┐   │
+  │  Cable ROJO  │   │     │     │                     │  │   │
+  │  (+)  ●──────┼───┼─────┘     │  CH1- (I1-) ●───┐  │  │   │
+  │              │   │           │                  │  │  │   │
+  │  Cable NEGRO │   │           │                  │  │  │   │
+  │  (-)  ●──────┼───┼───────────┼──────────────────┘  │  │   │
+  │              │   │           │                     │  │   │
+  │  (Blindaje)  │   │           │  V+  ●──────────────┼──┘   │
+  │  ●───────────┼───┘           │                     │      │
+  │              │               │  V-  ●──────────────┼──────┘
+  └──────────────┘               │                     │
+        │                        │  PUERTOS DIGITALES  │
+        │                        │                     │
+        │                        │  Y1 ●─── Bomba ON   │
+        ▼                        │  Y2 ●─── Alarma Hi  │
+  ┌──────────────┐               │  Y3 ●─── Alarma Lo  │
+  │   TANQUE     │               │  Y4 ●─── Válvula    │
+  │   DE AGUA    │               │                     │
+  │              │               │  COMM (RS232/485)   │
+  │  ┌────────┐  │               │  ●─── HMI/SCADA    │
+  │  │~~~~~~~~│  │               │                     │
+  │  │ AGUA   │  │               └─────────────────────┘
+  │  │~~~~~~~~│  │
+  │  │~~~~~~~~│  │
+  │  │~~~~~~~~│  │
+  │  └────────┘  │
+  │   5m máx     │
+  │              │
+  └──────────────┘
+
+
+================================================================================
+  DETALLE DE CONEXIÓN DEL SENSOR (Modo corriente 4-20mA, 2 hilos)
+================================================================================
+
+                    ┌─────────────────────────┐
+                    │   FUENTE 24VDC (+)       │
+                    └───────────┬─────────────┘
+                                │
+                                │  Cable rojo (+)
+                                ▼
+                    ┌───────────────────────┐
+                    │   SENSOR ALS-MPM-2F   │
+                    │   (Sumergido en tanque)│
+                    └───────────┬───────────┘
+                                │
+                                │  Cable negro (-)  ── señal 4-20mA
+                                ▼
+                    ┌───────────────────────┐
+                    │  Módulo C0-04AD-1     │
+                    │  Terminal I1+ (CH1+)  │
+                    └───────────┬───────────┘
+                                │
+                                │  (Interno del módulo)
+                                ▼
+                    ┌───────────────────────┐
+                    │  Módulo C0-04AD-1     │
+                    │  Terminal I1- (CH1-)  │
+                    └───────────┬───────────┘
+                                │
+                                ▼
+                    ┌─────────────────────────┐
+                    │   FUENTE 24VDC (GND)    │
+                    └─────────────────────────┘
+
+
+================================================================================
+  NOTAS DE CONEXIÓN
+================================================================================
+
+  1. El sensor ALS-MPM-2F es un transmisor de 2 hilos (4-20mA)
+  2. Alimentación: 24 VDC (rango típico 10-30 VDC)
+  3. Señal de salida: 4 mA = 0 metros, 20 mA = 5 metros
+  4. El módulo analógico C0-04AD-1 se instala en el slot disponible del PLC
+  5. Configurar el canal en modo corriente (4-20mA) en el software Click
+  6. El blindaje del cable se conecta a tierra (GND) en un solo extremo
+  7. Usar cable apantallado de 2 conductores para la señal analógica
+  8. Distancia máxima recomendada del cable: 500 metros
+
+================================================================================
+  TABLA DE ASIGNACIÓN DE I/O
+================================================================================
+
+  ENTRADAS ANALÓGICAS:
+  ┌──────────┬────────────┬──────────────────────────────────┐
+  │ Canal    │ Dirección  │ Descripción                      │
+  ├──────────┼────────────┼──────────────────────────────────┤
+  │ CH1 (I1) │ AD1        │ Sensor nivel ALS-MPM-2F (4-20mA)│
+  └──────────┴────────────┴──────────────────────────────────┘
+
+  ENTRADAS DIGITALES:
+  ┌──────────┬────────────┬──────────────────────────────────┐
+  │ Puerto   │ Dirección  │ Descripción                      │
+  ├──────────┼────────────┼──────────────────────────────────┤
+  │ X1       │ X001       │ Start / Arranque del sistema     │
+  │ X2       │ X002       │ Stop / Paro del sistema          │
+  │ X3       │ X003       │ Reset de alarmas                 │
+  │ X4       │ X004       │ Modo Manual / Automático         │
+  └──────────┴────────────┴──────────────────────────────────┘
+
+  SALIDAS DIGITALES:
+  ┌──────────┬────────────┬──────────────────────────────────┐
+  │ Puerto   │ Dirección  │ Descripción                      │
+  ├──────────┼────────────┼──────────────────────────────────┤
+  │ Y1       │ Y001       │ Bomba de llenado ON/OFF          │
+  │ Y2       │ Y002       │ Alarma nivel alto                │
+  │ Y3       │ Y003       │ Alarma nivel bajo                │
+  │ Y4       │ Y004       │ Válvula de descarga              │
+  └──────────┴────────────┴──────────────────────────────────┘
+
+  REGISTROS INTERNOS:
+  ┌──────────┬────────────┬──────────────────────────────────┐
+  │ Registro │ Dirección  │ Descripción                      │
+  ├──────────┼────────────┼──────────────────────────────────┤
+  │ DS1      │ DS001      │ Valor crudo del ADC (0-4095)     │
+  │ DS2      │ DS002      │ Nivel en mm (0-5000)             │
+  │ DS3      │ DS003      │ Setpoint nivel alto (mm)         │
+  │ DS4      │ DS004      │ Setpoint nivel bajo (mm)         │
+  │ DS5      │ DS005      │ Setpoint bomba ON (mm)           │
+  │ DS6      │ DS006      │ Setpoint bomba OFF (mm)          │
+  │ C1       │ C001       │ Bit sistema habilitado           │
+  │ C2       │ C002       │ Bit modo automático              │
+  │ C3       │ C003       │ Bit alarma activa                │
+  └──────────┴────────────┴──────────────────────────────────┘

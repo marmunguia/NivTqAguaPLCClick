@@ -1,0 +1,196 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 850" font-family="Arial, sans-serif">
+  <defs>
+    <marker id="arrowhead" markerWidth="10" markerHeight="7" refX="10" refY="3.5" orient="auto">
+      <polygon points="0 0, 10 3.5, 0 7" fill="#333"/>
+    </marker>
+  </defs>
+
+  <!-- Background -->
+  <rect width="1100" height="850" fill="#f8f9fa" rx="10"/>
+
+  <!-- Title -->
+  <text x="550" y="35" text-anchor="middle" font-size="18" font-weight="bold" fill="#1a1a2e">DIAGRAMA DE CONEXIONES - PLC CLICK CO-02DD2-D</text>
+  <text x="550" y="55" text-anchor="middle" font-size="13" fill="#555">Sensor de Nivel: ALS-MPM-2F (4-20mA) | Rango: 0 - 5 metros</text>
+
+  <!-- ===== FUENTE 24VDC ===== -->
+  <rect x="30" y="80" width="180" height="120" fill="#fff3cd" stroke="#ffc107" stroke-width="2" rx="8"/>
+  <text x="120" y="105" text-anchor="middle" font-size="14" font-weight="bold" fill="#856404">FUENTE 24VDC</text>
+  <text x="120" y="125" text-anchor="middle" font-size="11" fill="#856404">Power Supply</text>
+  <line x1="50" y1="150" x2="190" y2="150" stroke="#856404" stroke-width="1" stroke-dasharray="4"/>
+  <circle cx="70" cy="170" r="6" fill="#dc3545"/>
+  <text x="85" y="174" font-size="12" font-weight="bold" fill="#dc3545">+24V</text>
+  <circle cx="70" cy="190" r="6" fill="#0d6efd"/>
+  <text x="85" y="194" font-size="12" font-weight="bold" fill="#0d6efd">GND (0V)</text>
+
+  <!-- ===== SENSOR ALS-MPM-2F ===== -->
+  <rect x="30" y="280" width="200" height="200" fill="#d1ecf1" stroke="#0dcaf0" stroke-width="2" rx="8"/>
+  <text x="130" y="305" text-anchor="middle" font-size="13" font-weight="bold" fill="#0c5460">SENSOR DE NIVEL</text>
+  <text x="130" y="325" text-anchor="middle" font-size="12" font-weight="bold" fill="#0c5460">ALS-MPM-2F</text>
+  <text x="130" y="348" text-anchor="middle" font-size="11" fill="#0c5460">4-20 mA | 24 VDC</text>
+  <text x="130" y="366" text-anchor="middle" font-size="11" fill="#0c5460">Rango: 0 - 5 metros</text>
+  <line x1="50" y1="380" x2="210" y2="380" stroke="#0dcaf0" stroke-width="1" stroke-dasharray="4"/>
+  <!-- Terminales del sensor -->
+  <circle cx="60" cy="400" r="6" fill="#dc3545"/>
+  <text x="75" y="404" font-size="11" fill="#0c5460">Cable ROJO (+)</text>
+  <circle cx="60" cy="425" r="6" fill="#333"/>
+  <text x="75" y="429" font-size="11" fill="#0c5460">Cable NEGRO (-)</text>
+  <circle cx="60" cy="450" r="6" fill="#6c757d"/>
+  <text x="75" y="454" font-size="11" fill="#0c5460">Blindaje (tierra)</text>
+  <text x="130" y="475" text-anchor="middle" font-size="10" fill="#6c757d">(Sumergido en tanque)</text>
+
+  <!-- ===== PLC CLICK CO-02DD2-D ===== -->
+  <rect x="380" y="80" width="340" height="530" fill="#e8f5e9" stroke="#4caf50" stroke-width="2" rx="8"/>
+  <text x="550" y="105" text-anchor="middle" font-size="15" font-weight="bold" fill="#2e7d32">PLC CLICK CO-02DD2-D</text>
+
+  <!-- Módulo Analógico -->
+  <rect x="400" y="120" width="300" height="180" fill="#fff" stroke="#4caf50" stroke-width="1.5" rx="5"/>
+  <text x="550" y="145" text-anchor="middle" font-size="13" font-weight="bold" fill="#2e7d32">MÓDULO ANALÓGICO C0-04AD-1</text>
+  <text x="550" y="163" text-anchor="middle" font-size="11" fill="#555">(Slot 1 - 4 Entradas Analógicas)</text>
+  <line x1="420" y1="175" x2="680" y2="175" stroke="#4caf50" stroke-width="1" stroke-dasharray="3"/>
+
+  <!-- Terminales analógicas -->
+  <circle cx="420" cy="200" r="6" fill="#dc3545" stroke="#333" stroke-width="1"/>
+  <text x="435" y="204" font-size="12" font-weight="bold" fill="#333">V+ (24VDC)</text>
+  <circle cx="420" cy="225" r="6" fill="#0d6efd" stroke="#333" stroke-width="1"/>
+  <text x="435" y="229" font-size="12" font-weight="bold" fill="#333">V- (GND)</text>
+  <circle cx="420" cy="258" r="6" fill="#fd7e14" stroke="#333" stroke-width="1"/>
+  <text x="435" y="262" font-size="12" font-weight="bold" fill="#333">I1+ (CH1+) ← Señal 4-20mA</text>
+  <circle cx="420" cy="283" r="6" fill="#6c757d" stroke="#333" stroke-width="1"/>
+  <text x="435" y="287" font-size="12" font-weight="bold" fill="#333">I1- (CH1-) ← Común</text>
+
+  <!-- Entradas Digitales -->
+  <rect x="400" y="320" width="300" height="130" fill="#fff" stroke="#4caf50" stroke-width="1.5" rx="5"/>
+  <text x="550" y="345" text-anchor="middle" font-size="13" font-weight="bold" fill="#2e7d32">ENTRADAS DIGITALES</text>
+  <line x1="420" y1="355" x2="680" y2="355" stroke="#4caf50" stroke-width="1" stroke-dasharray="3"/>
+  <text x="420" y="375" font-size="11" fill="#333">X001 → Start (Arranque)</text>
+  <text x="420" y="395" font-size="11" fill="#333">X002 → Stop (Paro NC)</text>
+  <text x="420" y="415" font-size="11" fill="#333">X003 → Reset Alarmas</text>
+  <text x="420" y="435" font-size="11" fill="#333">X004 → Auto/Manual</text>
+
+  <!-- Salidas Digitales -->
+  <rect x="400" y="465" width="300" height="130" fill="#fff" stroke="#4caf50" stroke-width="1.5" rx="5"/>
+  <text x="550" y="490" text-anchor="middle" font-size="13" font-weight="bold" fill="#2e7d32">SALIDAS DIGITALES</text>
+  <line x1="420" y1="500" x2="680" y2="500" stroke="#4caf50" stroke-width="1" stroke-dasharray="3"/>
+  <text x="420" y="520" font-size="11" fill="#333">Y001 → Bomba de Llenado</text>
+  <text x="420" y="540" font-size="11" fill="#333">Y002 → Alarma Nivel Alto</text>
+  <text x="420" y="560" font-size="11" fill="#333">Y003 → Alarma Nivel Bajo</text>
+  <text x="420" y="580" font-size="11" fill="#333">Y004 → Válvula Descarga</text>
+
+  <!-- ===== TANQUE ===== -->
+  <rect x="30" y="530" width="200" height="280" fill="#cce5ff" stroke="#004085" stroke-width="2" rx="5"/>
+  <text x="130" y="555" text-anchor="middle" font-size="14" font-weight="bold" fill="#004085">TANQUE DE AGUA</text>
+  <!-- Agua -->
+  <rect x="55" y="640" width="150" height="145" fill="#5dade2" opacity="0.6" rx="3"/>
+  <text x="130" y="690" text-anchor="middle" font-size="11" fill="#004085">~~~~~~~~~~~~~~~~~~~~~</text>
+  <text x="130" y="710" text-anchor="middle" font-size="11" fill="#004085">~~~~~~~~~~~~~~~~~~~~~</text>
+  <text x="130" y="730" text-anchor="middle" font-size="11" fill="#004085">  AGUA</text>
+  <text x="130" y="750" text-anchor="middle" font-size="11" fill="#004085">~~~~~~~~~~~~~~~~~~~~~</text>
+  <!-- Indicador sensor -->
+  <line x1="55" y1="650" x2="55" y2="780" stroke="#e74c3c" stroke-width="2" stroke-dasharray="5"/>
+  <text x="48" y="600" font-size="9" fill="#004085" transform="rotate(-90,48,635)">SENSOR SUMERGIDO</text>
+  <!-- Medidas -->
+  <text x="215" y="640" font-size="10" fill="#004085">← 5.0 m (máx)</text>
+  <text x="215" y="785" font-size="10" fill="#004085">← 0.0 m (mín)</text>
+
+  <!-- ===== DISPOSITIVOS DE CAMPO ===== -->
+  <rect x="790" y="80" width="280" height="430" fill="#f3e5f5" stroke="#9c27b0" stroke-width="2" rx="8"/>
+  <text x="930" y="105" text-anchor="middle" font-size="14" font-weight="bold" fill="#6a1b9a">DISPOSITIVOS DE CAMPO</text>
+
+  <!-- Bomba -->
+  <rect x="810" y="120" width="240" height="60" fill="#fff" stroke="#9c27b0" stroke-width="1" rx="5"/>
+  <text x="835" y="148" font-size="22">⚙</text>
+  <text x="860" y="145" font-size="12" fill="#333">BOMBA DE LLENADO</text>
+  <text x="860" y="165" font-size="10" fill="#777">Y001 - Contactor + Motor</text>
+
+  <!-- Alarma Hi -->
+  <rect x="810" y="195" width="240" height="60" fill="#fff" stroke="#9c27b0" stroke-width="1" rx="5"/>
+  <text x="835" y="223" font-size="22">🔴</text>
+  <text x="860" y="220" font-size="12" fill="#333">ALARMA NIVEL ALTO</text>
+  <text x="860" y="240" font-size="10" fill="#777">Y002 - Luz + Sirena</text>
+
+  <!-- Alarma Lo -->
+  <rect x="810" y="270" width="240" height="60" fill="#fff" stroke="#9c27b0" stroke-width="1" rx="5"/>
+  <text x="835" y="298" font-size="22">🟡</text>
+  <text x="860" y="295" font-size="12" fill="#333">ALARMA NIVEL BAJO</text>
+  <text x="860" y="315" font-size="10" fill="#777">Y003 - Luz + Sirena</text>
+
+  <!-- Válvula -->
+  <rect x="810" y="345" width="240" height="60" fill="#fff" stroke="#9c27b0" stroke-width="1" rx="5"/>
+  <text x="835" y="373" font-size="22">⬡</text>
+  <text x="860" y="370" font-size="12" fill="#333">VÁLVULA DE DESCARGA</text>
+  <text x="860" y="390" font-size="10" fill="#777">Y004 - Electroválvula</text>
+
+  <!-- Panel HMI -->
+  <rect x="810" y="425" width="240" height="70" fill="#fff" stroke="#9c27b0" stroke-width="1" rx="5"/>
+  <text x="835" y="458" font-size="22">📟</text>
+  <text x="860" y="453" font-size="12" fill="#333">HMI / SCADA</text>
+  <text x="860" y="470" font-size="10" fill="#777">RS232/485 Modbus RTU</text>
+  <text x="860" y="485" font-size="10" fill="#777">Monitoreo y configuración</text>
+
+  <!-- ===== LÍNEAS DE CONEXIÓN ===== -->
+
+  <!-- Fuente +24V a Sensor (+) -->
+  <line x1="70" y1="170" x2="30" y2="170" stroke="#dc3545" stroke-width="2"/>
+  <line x1="30" y1="170" x2="30" y2="250" stroke="#dc3545" stroke-width="2"/>
+  <line x1="30" y1="250" x2="15" y2="250" stroke="#dc3545" stroke-width="2"/>
+  <line x1="15" y1="250" x2="15" y2="400" stroke="#dc3545" stroke-width="2"/>
+  <line x1="15" y1="400" x2="54" y2="400" stroke="#dc3545" stroke-width="2"/>
+
+  <!-- Fuente +24V a módulo V+ -->
+  <line x1="210" y1="170" x2="310" y2="170" stroke="#dc3545" stroke-width="2"/>
+  <line x1="310" y1="170" x2="310" y2="200" stroke="#dc3545" stroke-width="2"/>
+  <line x1="310" y1="200" x2="414" y2="200" stroke="#dc3545" stroke-width="2"/>
+
+  <!-- Fuente GND a módulo V- -->
+  <line x1="210" y1="190" x2="290" y2="190" stroke="#0d6efd" stroke-width="2"/>
+  <line x1="290" y1="190" x2="290" y2="225" stroke="#0d6efd" stroke-width="2"/>
+  <line x1="290" y1="225" x2="414" y2="225" stroke="#0d6efd" stroke-width="2"/>
+
+  <!-- Sensor (-) a módulo I1+ (señal 4-20mA) -->
+  <line x1="60" y1="425" x2="60" y2="510" stroke="#fd7e14" stroke-width="2.5"/>
+  <line x1="60" y1="510" x2="350" y2="510" stroke="#fd7e14" stroke-width="2.5"/>
+  <line x1="350" y1="510" x2="350" y2="258" stroke="#fd7e14" stroke-width="2.5"/>
+  <line x1="350" y1="258" x2="414" y2="258" stroke="#fd7e14" stroke-width="2.5" marker-end="url(#arrowhead)"/>
+  <text x="200" y="505" font-size="10" fill="#fd7e14" font-weight="bold">Señal 4-20mA</text>
+
+  <!-- Sensor blindaje a GND -->
+  <line x1="60" y1="450" x2="60" y2="520" stroke="#6c757d" stroke-width="1.5" stroke-dasharray="4"/>
+  <line x1="60" y1="520" x2="270" y2="520" stroke="#6c757d" stroke-width="1.5" stroke-dasharray="4"/>
+  <line x1="270" y1="520" x2="270" y2="283" stroke="#6c757d" stroke-width="1.5" stroke-dasharray="4"/>
+  <line x1="270" y1="283" x2="414" y2="283" stroke="#6c757d" stroke-width="1.5" stroke-dasharray="4"/>
+
+  <!-- PLC salidas a dispositivos de campo -->
+  <line x1="700" y1="520" x2="810" y2="150" stroke="#9c27b0" stroke-width="1.5"/>
+  <line x1="700" y1="540" x2="810" y2="225" stroke="#9c27b0" stroke-width="1.5"/>
+  <line x1="700" y1="560" x2="810" y2="300" stroke="#9c27b0" stroke-width="1.5"/>
+  <line x1="700" y1="580" x2="810" y2="375" stroke="#9c27b0" stroke-width="1.5"/>
+
+  <!-- ===== LEYENDA ===== -->
+  <rect x="380" y="640" width="690" height="190" fill="#fff" stroke="#dee2e6" stroke-width="1.5" rx="8"/>
+  <text x="725" y="665" text-anchor="middle" font-size="13" font-weight="bold" fill="#333">LEYENDA Y NOTAS</text>
+  <line x1="400" y1="675" x2="1050" y2="675" stroke="#dee2e6" stroke-width="1"/>
+
+  <line x1="400" y1="695" x2="440" y2="695" stroke="#dc3545" stroke-width="2"/>
+  <text x="450" y="699" font-size="11" fill="#333">+24 VDC</text>
+
+  <line x1="400" y1="715" x2="440" y2="715" stroke="#0d6efd" stroke-width="2"/>
+  <text x="450" y="719" font-size="11" fill="#333">GND (0V)</text>
+
+  <line x1="400" y1="735" x2="440" y2="735" stroke="#fd7e14" stroke-width="2.5"/>
+  <text x="450" y="739" font-size="11" fill="#333">Señal analógica 4-20mA</text>
+
+  <line x1="400" y1="755" x2="440" y2="755" stroke="#6c757d" stroke-width="1.5" stroke-dasharray="4"/>
+  <text x="450" y="759" font-size="11" fill="#333">Blindaje / Tierra</text>
+
+  <line x1="400" y1="775" x2="440" y2="775" stroke="#9c27b0" stroke-width="1.5"/>
+  <text x="450" y="779" font-size="11" fill="#333">Salidas digitales a campo</text>
+
+  <!-- Notas -->
+  <text x="680" y="699" font-size="10" fill="#555">• Usar cable apantallado 2 hilos para señal analógica</text>
+  <text x="680" y="719" font-size="10" fill="#555">• Conectar blindaje a GND en un solo extremo</text>
+  <text x="680" y="739" font-size="10" fill="#555">• 4 mA = 0m (vacío) | 20 mA = 5m (lleno)</text>
+  <text x="680" y="759" font-size="10" fill="#555">• Módulo C0-04AD-1 configurado en modo corriente</text>
+  <text x="680" y="779" font-size="10" fill="#555">• Resolución ADC: 12 bits (0-4095)</text>
+
+  <text x="550" y="820" text-anchor="middle" font-size="10" fill="#999">Proyecto: Medición de Nivel de Agua | PLC Click CO-02DD2-D + ALS-MPM-2F | Autor: Ing. Automatización</text>
+</svg>
