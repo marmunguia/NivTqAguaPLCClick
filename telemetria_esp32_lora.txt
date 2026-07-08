@@ -1,0 +1,338 @@
+================================================================================
+  TELEMETRÍA DE NIVEL A 5 KM CON ESP32 + LoRa MICOAIR LR900-F
+  Sensor sumergible 4-20mA (0-5m) + ESP32 + Radio LoRa 915 MHz
+  Sitio: Rancho SIN energía eléctrica (alimentación solar)
+================================================================================
+  VERSIÓN CON ESP32 (sustituye al PLC CLICK en el sitio del tanque).
+  Los archivos del PLC (programa_nivel_agua.txt, diagrama_conexiones.txt,
+  telemetria_lora_5km.txt) se conservan en el repo como alternativa.
+
+  Archivos de código de esta versión:
+    - emisor_nivel_esp32/emisor_nivel_esp32.ino     (ESP32 del tanque)
+    - receptor_nivel_esp32/receptor_nivel_esp32.ino (ESP32 + pantalla, opcional)
+    - receptor_nivel_pc.py                          (receptor en PC, opcional)
+================================================================================
+
+
+========================================
+  1. ARQUITECTURA GENERAL
+========================================
+
+  SITIO REMOTO (TANQUE)                       SITIO BASE (CASA, a 5 km)
+  ─────────────────────                       ─────────────────────────
+
+  ┌─────────────┐                                   ┌──────────────┐
+  │ SENSOR NIVEL│ 4-20mA                            │ ANTENA 915MHz│
+  │ SUMERGIBLE  ├───────┐                           └──────┬───────┘
+  │ 0-5m, 24VDC │       │                                  │
+  └─────────────┘       ▼                           ┌──────┴───────┐
+                 ┌─────────────┐                    │ LoRa         │
+                 │ RESISTENCIA │                    │ LR900-F #2   │
+                 │ SHUNT 150Ω  │                    └──┬────────┬──┘
+                 └──────┬──────┘                       │UART    │USB-C
+                        ▼                              ▼        ▼
+                 ┌─────────────┐              ┌──────────┐  ┌─────────┐
+                 │  ADS1115    │              │ ESP32 +  │  │ PC con  │
+                 │  (ADC 16bit)│              │ PANTALLA │  │ Python  │
+                 └──────┬──────┘              │ OLED     │  │ (opción │
+                        │ I2C                 │ (opción A)│ │  B)     │
+                        ▼                     └──────────┘  └─────────┘
+                 ┌─────────────┐
+                 │   ESP32     │              (Elige A o B; la opción A
+                 │  (emisor)   │               no necesita computadora)
+                 └──────┬──────┘
+                        │ UART directo (TTL 3.3V, SIN convertidor)
+                        ▼
+                 ┌─────────────┐
+                 │ LoRa        │
+                 │ LR900-F #1  │
+                 └──────┬──────┘
+                 ┌──────┴───────┐
+                 │ ANTENA 915MHz│ ((( enlace ~5 km )))
+                 └──────────────┘
+
+  ┌─────────────────────────────────────────┐
+  │ SOLAR (tanque): Panel 30-50W +          │
+  │ controlador + batería 12V 18Ah +        │
+  │ DC-DC 12→24V (sensor) + 12→5V (ESP32    │
+  │ y radio)                                │
+  └─────────────────────────────────────────┘
+
+  FUNCIONAMIENTO:
+  - Los dos LR900-F son un "cable serial invisible" (modo transparente).
+  - El ESP32 del tanque mide la corriente del sensor (4-20mA) con un
+    ADS1115, la convierte a nivel (0-5000 mm) y transmite una línea de
+    texto cada 10 s:      NV,<nivel_mm>,<porcentaje>,<mA>,<V_bateria>
+    Ejemplo:              NV,2500,50.0,12.00,12.6
+  - En la base, el segundo radio entrega esa línea por su UART (a un
+    ESP32 con pantalla OLED) o por USB (a una PC con Python).
+
+  VENTAJAS SOBRE LA VERSIÓN CON PLC:
+  - Sin convertidor RS232/TTL: ESP32 y radio son ambos TTL 3.3V.
+  - Consumo ~5 veces menor → panel y batería más chicos y baratos.
+  - Costo del sitio remoto ~$40 USD en electrónica (vs ~$400 del PLC).
+  - Receptor autónomo con pantalla, sin computadora.
+
+
+========================================
+  2. CONEXIONES DEL EMISOR (SITIO TANQUE)
+========================================
+
+  2.1 LECTURA DEL SENSOR 4-20mA (lazo con resistencia shunt)
+  ----------------------------------------------------------------
+  El ESP32 no mide corriente directamente y su ADC interno es poco
+  preciso. Se usa un módulo ADS1115 (ADC 16 bits, I2C, ~$3) y una
+  resistencia shunt de 150Ω (precisión 1% o mejor, 1/2W):
+
+    4 mA  × 150Ω = 0.60 V   →  0 m
+    20 mA × 150Ω = 3.00 V   →  5 m      (dentro del rango del ADS1115)
+
+   +24V (del DC-DC 12→24V)
+    │
+    │ cable ROJO del sensor
+    ▼
+  ┌──────────────────┐
+  │ SENSOR SUMERGIBLE│  (transmisor 2 hilos)
+  └────────┬─────────┘
+           │ cable NEGRO del sensor (retorna la corriente 4-20mA)
+           ▼
+           ●────────────────► A0 del ADS1115  (medición)
+           │
+          ┌┴┐
+          │ │ SHUNT 150Ω 1%
+          └┬┘
+           │
+           ●────────────────► GND común (0V de TODO el sistema)
+
+  IMPORTANTE: el GND del DC-DC de 24V, el shunt, el ADS1115, el ESP32
+  y el radio deben estar unidos (tierra común).
+
+  2.2 CABLEADO COMPLETO DEL EMISOR
+  ----------------------------------------------------------------
+
+   DC-DC 12→5V          ESP32 DevKit (30 pines)         LR900-F (GH1.25)
+   ┌─────────┐          ┌──────────────────┐            ┌──────────┐
+   │ +5V  ●──┼─────────►│ VIN              │     ┌─────►│ 5V       │
+   │ GND  ●──┼────┬────►│ GND              │     │  ┌──►│ GND      │
+   └─────────┘    │     │                  │     │  │   │          │
+        └─────────┼─────┼──────────────────┼─────┘  │   │          │
+                  │     │ GPIO17 (TX2)  ●──┼────────┼──►│ RX       │
+                  │     │ GPIO16 (RX2)  ●──┼◄───────┼───┤ TX       │
+                  │     │                  │        │   └──────────┘
+                  └─────┼──────────────────┼────────┘
+                        │                  │        ADS1115
+                        │ 3V3           ●──┼──────► VDD
+                        │ GND           ●──┼──────► GND (y ADDR→GND)
+                        │ GPIO21 (SDA)  ●──┼──────► SDA
+                        │ GPIO22 (SCL)  ●──┼──────► SCL
+                        │                  │        A0 ◄── unión sensor/shunt
+                        │ GPIO34        ●──┼──┐
+                        └──────────────────┘  │  Divisor p/medir batería 12V:
+                                              │   +12V ──[100kΩ]──●──[22kΩ]── GND
+                                              └───────────────────┘
+                                                  (12V → ~2.2V en GPIO34)
+
+  NOTAS:
+  - TX del ESP32 va a RX del radio y viceversa (cruzados).
+  - El radio consume hasta 500mA@5V al transmitir: usa un DC-DC de 2-3A.
+  - Antena SIEMPRE conectada antes de energizar el radio.
+  - El divisor de batería es opcional pero muy útil: el mensaje incluye
+    el voltaje de la batería y sabrás desde tu casa si el panel falla.
+  - Todo dentro de gabinete IP65; el cable del sensor con prensaestopa.
+
+  2.3 ALIMENTACIÓN SOLAR (mucho más chica que con PLC)
+  ----------------------------------------------------------------
+                 ┌──────────────┐
+                 │ PANEL SOLAR  │
+                 │ 30-50W / 12V │
+                 └──────┬───────┘
+                        ▼
+                 ┌──────────────┐      ┌─────────────────┐
+                 │ CONTROLADOR  ├─────►│ BATERÍA 12V     │
+                 │ CARGA 10A    │◄─────┤ 18Ah AGM/LiFePO4│
+                 └──────┬───────┘      └─────────────────┘
+                        │ 12V
+             ┌──────────┴────────────┐
+             ▼                       ▼
+      ┌─────────────┐         ┌─────────────┐
+      │ DC-DC 12→24V│         │ DC-DC 12→5V │
+      │ 1A (boost)  │         │ 3A (buck)   │
+      └──────┬──────┘         └──────┬──────┘
+             ▼                       ▼
+      Sensor de nivel          ESP32 + LR900-F
+      (lazo 4-20mA)
+
+  CONSUMO (versión siempre encendida, transmite cada 10 s):
+    ESP32               : ~0.4 W
+    Radio LR900-F prom. : ~0.7 W
+    Sensor (lazo)       : ~0.5 W
+    Pérdidas DC-DC      : ~0.4 W
+    ────────────────────────────
+    TOTAL               : ~2 W  →  ~48 Wh/día
+    Panel 30W → 120-150 Wh/día ✓   Batería 18Ah → ~2 días autonomía ✓
+
+  OPCIÓN ULTRA BAJO CONSUMO: el sketch tiene un modo de sueño profundo
+  (MODO_BAJO_CONSUMO en el código): despierta cada 60 s, mide, transmite
+  3 lecturas y duerme. Con un MOSFET apagando sensor y radio se baja a
+  <0.2 W promedio (panel 10-20W, batería 7-12Ah). Recomendado empezar
+  con la versión siempre encendida, que es más simple de depurar.
+
+
+========================================
+  3. RECEPTOR EN EL SITIO BASE (elige una opción)
+========================================
+
+  OPCIÓN A - ESP32 + PANTALLA OLED (recomendada: sin computadora)
+  ----------------------------------------------------------------
+  Segundo ESP32 con pantalla OLED SSD1306 0.96" I2C (~$4) que muestra
+  el nivel en metros, porcentaje, barra gráfica, voltaje de batería
+  del sitio remoto y alarma de "SIN SEÑAL" si se pierde el enlace.
+  Sketch: receptor_nivel_esp32/receptor_nivel_esp32.ino
+
+   Fuente 5V (cargador     ESP32 DevKit                LR900-F #2
+   USB o panecito solar)   ┌──────────────────┐        ┌──────────┐
+   ┌─────────┐             │ VIN            ● │◄──┬───►│ 5V       │
+   │ +5V  ●──┼────────────►│                  │   │┌──►│ GND      │
+   │ GND  ●──┼──────┬─────►│ GND            ● │◄──┼┘   │          │
+   └─────────┘      │      │ GPIO17 (TX2)  ●──┼───┼───►│ RX       │
+                    │      │ GPIO16 (RX2)  ●──┼◄──┼────┤ TX       │
+                    └──────┼──────────────────┼───┘    └──────────┘
+                           │ 3V3  ●──► VDD ┐  │
+                           │ GND  ●──► GND │ OLED SSD1306 (I2C)
+                           │ GPIO21●──► SDA│  │
+                           │ GPIO22●──► SCL┘  │
+                           └──────────────────┘
+  Opcional: agrega un buzzer en GPIO25 (el sketch lo pita en alarma
+  de nivel bajo/alto) y un relevador si quieres accionar algo.
+
+  OPCIÓN B - PC / LAPTOP
+  ----------------------------------------------------------------
+  Conecta el LR900-F #2 por USB-C a la PC (puerto COM del CP2102) y
+  ejecuta receptor_nivel_pc.py (pip install pyserial). Muestra el
+  nivel y guarda histórico en nivel_log.csv.
+
+  OPCIÓN C - Celular Android
+  ----------------------------------------------------------------
+  Cable USB-OTG + app "Serial USB Terminal" a 57600 baudios: verás
+  las líneas NV,... directamente. Sin gráficos, pero sirve de
+  verificación en campo.
+
+
+========================================
+  4. RADIOS LR900-F: CONFIGURACIÓN
+========================================
+
+  - Vienen emparejados de fábrica en modo transparente a 57600 8N1.
+    El código de este repo usa 57600, así que NO hay que configurarlos.
+  - Si quieres cambiar canal/potencia/velocidad: conecta el radio por
+    USB-C y usa la herramienta de configuración de Micoair
+    (micoair.com). Ambos radios deben quedar IGUALES.
+  - Para máximo alcance puedes bajar el "air rate" del radio: el
+    sistema manda ~40 bytes cada 10 s, no necesita velocidad.
+  - Potencia máxima 27 dBm (500 mW); banda 902-928 MHz de uso libre
+    en México (IFT) y EE.UU. (FCC).
+
+
+========================================
+  5. PROGRAMAS - CÓMO CARGARLOS (Arduino IDE)
+========================================
+
+  1. Instala Arduino IDE 2.x (arduino.cc).
+  2. Archivo → Preferencias → URLs adicionales de tarjetas:
+       https://espressif.github.io/arduino-esp32/package_esp32_index.json
+     Herramientas → Placa → Gestor de tarjetas → instala "esp32".
+  3. Gestor de librerías (Ctrl+Shift+I), instala:
+       - "Adafruit ADS1X15"    (emisor)
+       - "Adafruit SSD1306" y "Adafruit GFX" (receptor con OLED)
+  4. Abre emisor_nivel_esp32/emisor_nivel_esp32.ino
+     Placa: "ESP32 Dev Module" → selecciona el puerto COM → Subir.
+     (Si no aparece el puerto, instala el driver CP210x o CH340
+      según el chip de tu placa ESP32.)
+  5. Abre el Monitor Serie a 115200: verás las lecturas y lo que se
+     transmite. Calibración fina en las constantes del inicio del
+     sketch (SHUNT_OHMS, CAL_MA_CERO, DIVISOR_VBAT).
+  6. Repite con receptor_nivel_esp32.ino en el segundo ESP32.
+
+  PRUEBA DE BANCO (antes de ir al campo): emisor y receptor sobre la
+  mesa con sus radios; sumerge el sensor en una cubeta o levántalo a
+  mano: el nivel debe cambiar en la pantalla OLED. Si funciona en la
+  mesa, en campo solo es cuestión de antenas y línea de vista.
+
+
+========================================
+  6. ANTENAS Y LÍNEA DE VISTA (¡CRÍTICO PARA 5 KM!)
+========================================
+
+  Igual que en la versión con PLC (ver telemetria_lora_5km.txt
+  sección 6, aplica todo):
+
+  - A 915 MHz se requiere LÍNEA DE VISTA entre antenas. ⚠ El perfil
+    de elevación que compartiste muestra una cresta de ~1,150 m entre
+    puntos de ~1,085 m y ~985 m: si ese cerro está en el trayecto,
+    bloquea el enlace y hay que reubicar una antena o poner un
+    repetidor solar en la cresta (2 radios extra espalda con espalda
+    + un ESP32 no es necesario: se unen UART a UART).
+  - Verifica el perfil real de los 5 km con "Radio Mobile" o
+    heywhatsthat.com antes de comprar mástiles.
+  - Mástiles 6-12 m, antenas 915 MHz de 5-8 dBi omni o yagi 9-12 dBi
+    direccionales (mejor para punto a punto), coaxial corto LMR-240,
+    protector de descargas y tierra física.
+
+
+========================================
+  7. LISTA DE EQUIPOS (BOM)
+========================================
+
+  SITIO TANQUE (emisor):
+  1. Sensor sumergible 0-5m, 4-20mA, 24VDC (ya lo tienes)   —
+  2. ESP32 DevKit (30 o 38 pines)                        ~$5-8 USD
+  3. Módulo ADS1115 (ADC 16 bits I2C)                    ~$3
+  4. Resistencia shunt 150Ω 1% 1/2W                      ~$1
+  5. Radio Micoair LR900-F #1 (del par)                  ─┐
+  6. DC-DC buck 12→5V 3A                                 ~$5│
+  7. DC-DC boost 12→24V 1A                               ~$5│
+  8. Resistencias 100kΩ + 22kΩ (divisor batería)         ~$1│
+  9. Panel solar 30-50W + controlador 10A                ~$50-80
+  10. Batería 12V 18Ah (AGM o LiFePO4)                   ~$40-90
+  11. Gabinete IP65, prensaestopas, cable, fusibles      ~$25
+                                                          │
+  SITIO BASE (receptor):                                  │
+  12. Radio Micoair LR900-F #2 (del par) ◄────────────────┘ par ~$75
+  13. ESP32 DevKit #2                                    ~$5-8
+  14. Pantalla OLED SSD1306 0.96" I2C                    ~$4
+  15. Cargador USB 5V (o power bank / panecito solar)    ~$5
+      (Opción B: solo el radio + cable USB-C a la PC)
+
+  ANTENAS/ENLACE (ambos sitios):
+  16. Antena 915 MHz 5-8 dBi (omni) o yagi 9-12 dBi ×2   ~$20-60
+  17. Coaxial LMR-240 RP-SMA ×2 + protector descargas    ~$40-70
+  18. Mástiles 6-9 m ×2 + retenidas + varilla de tierra  según sitio
+
+  TOTAL ESTIMADO (sin sensor ni mástiles): ~$280-450 USD
+  (la electrónica del tanque baja de ~$400 con PLC a ~$40 con ESP32)
+
+
+========================================
+  8. PUESTA EN MARCHA PASO A PASO
+========================================
+
+  1. Carga los dos sketches y prueba TODO en la mesa (sección 5).
+  2. Calibra: con el sensor fuera del agua debe leer ~4.00 mA / 0 mm;
+     ajusta CAL_MA_CERO si difiere. Sumérgelo a una profundidad
+     conocida (p.ej. 1.00 m en un tinaco) y verifica la lectura.
+  3. Verifica la línea de vista de los 5 km (Radio Mobile).
+  4. Instala el kit solar; mide 12V/24V/5V ANTES de conectar módulos.
+  5. Monta antenas, conecta coaxial y tierra; energiza.
+  6. Confirma recepción en la base; si hay cortes: revisa orientación
+     de antenas, altura, o baja el air rate del radio.
+
+================================================================================
+  NOTA: ¿Y EL CONTROL DE LA BOMBA?
+================================================================================
+  La versión con PLC controlaba bomba y válvula localmente. Con ESP32
+  también es posible: agrega un módulo relevador (GPIO26, p.ej.) y en
+  el sketch del emisor activa el relé con los mismos umbrales de
+  histéresis (encender bomba < 1.0 m, apagar > 4.0 m). Para arrancar
+  una bomba grande usa el relé para excitar un contactor. Si más
+  adelante quieres eso, es un cambio pequeño en emisor_nivel_esp32.ino.
+================================================================================
