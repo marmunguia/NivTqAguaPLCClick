@@ -1,0 +1,367 @@
+================================================================================
+  TELEMETRÍA DE NIVEL A 5 KM CON LoRa - MICOAIR LR900-F
+  Sensor sumergible 4-20mA (0-5m) + PLC CLICK C0-02DD2-D + Radio LoRa 915 MHz
+  Sitio: Rancho SIN energía eléctrica (alimentación solar)
+================================================================================
+  Este documento complementa:
+    - programa_nivel_agua.txt   (programa ladder del PLC)
+    - diagrama_conexiones.txt   (conexión sensor → PLC)
+================================================================================
+
+
+========================================
+  1. ARQUITECTURA GENERAL DEL SISTEMA
+========================================
+
+  SITIO REMOTO (TANQUE)                          SITIO BASE (CASA/OFICINA)
+  ─────────────────────                          ─────────────────────────
+
+  ┌─────────────┐                                        ┌──────────────┐
+  │ SENSOR NIVEL│ 4-20mA                                 │  ANTENA 915  │
+  │ SUMERGIBLE  ├────────┐                               │  MHz (mástil)│
+  │ 0-5m, 24VDC │        │                               └──────┬───────┘
+  └─────────────┘        ▼                                      │
+                  ┌─────────────┐                        ┌──────┴───────┐
+                  │  PLC CLICK  │                        │  LoRa        │
+                  │ C0-02DD2-D  │                        │  LR900-F #2  │
+                  │ + C0-04AD-1 │                        └──────┬───────┘
+                  └──────┬──────┘                               │ USB-C
+                         │ Puerto 2 (RS-232, RJ12)              ▼
+                         ▼ Modbus RTU esclavo            ┌──────────────┐
+                  ┌─────────────┐                        │ PC / Laptop  │
+                  │ CONVERTIDOR │                        │ o Tablet/Cel │
+                  │ RS232↔TTL   │                        │ Android(OTG) │
+                  │ (MAX3232)   │                        │              │
+                  └──────┬──────┘                        │ Software:    │
+                         │ TTL 3.3-5V                    │ Node-RED /   │
+                         ▼                               │ Python /     │
+                  ┌─────────────┐                        │ App Modbus   │
+                  │  LoRa       │                        └──────────────┘
+                  │  LR900-F #1 │
+                  └──────┬──────┘
+                         │
+                  ┌──────┴───────┐        ENLACE DE RADIO
+                  │  ANTENA 915  │ ((( ~5 km, 915 MHz LoRa )))
+                  │  MHz (mástil)│
+                  └──────────────┘
+
+  ┌────────────────────────────────────┐
+  │ SISTEMA SOLAR (sitio remoto):      │
+  │ Panel 100W + Controlador de carga  │
+  │ + Batería 12V 60Ah                 │
+  │ + DC-DC 12→24V (PLC y sensor)      │
+  │ + DC-DC 12→5V  (radio LoRa)        │
+  └────────────────────────────────────┘
+
+  PRINCIPIO DE FUNCIONAMIENTO:
+  - Los dos radios LR900-F forman un "cable serial invisible" (modo
+    transparente): lo que entra por el UART de un radio sale por el
+    UART/USB del otro.
+  - El PLC CLICK actúa como esclavo Modbus RTU por su Puerto 2 (RS-232).
+  - La PC en el sitio base actúa como maestro Modbus: cada 5-10 segundos
+    "pregunta" el registro DS2 (nivel en mm) a través del enlace LoRa.
+  - Con esto también puedes LEER alarmas (C3, Y2, Y3) y hasta ESCRIBIR
+    setpoints (DS3-DS6) a distancia.
+
+
+========================================
+  2. CONEXIÓN EN EL SITIO REMOTO (TANQUE)
+========================================
+
+  2.1 SENSOR → PLC  (ya documentado en diagrama_conexiones.txt)
+  --------------------------------------------------------------
+  Sensor 2 hilos 4-20mA:
+    Cable ROJO  (+) ──► +24VDC de la fuente/convertidor DC-DC
+    Cable NEGRO (-) ──► Terminal I1+ (CH1) del módulo C0-04AD-1
+    Terminal I1-    ──► 0V (GND) de 24VDC
+
+  2.2 PLC (Puerto 2, RS-232) → CONVERTIDOR MAX3232 → LR900-F
+  --------------------------------------------------------------
+  El LR900-F usa UART TTL 3.3V (tolerante a 5V) y el PLC entrega RS-232
+  (±12V). NUNCA conectes el puerto RS-232 directo al radio: se daña.
+  Se necesita un módulo convertidor RS232↔TTL (chip MAX3232, ~$3 USD).
+
+  Puerto 2 del CLICK (conector RJ12 de 6 pines)*:
+    Pin 1: 0V (GND lógico)
+    Pin 2: +5VDC (auxiliar, puede alimentar el MAX3232)
+    Pin 3: RXD (recibe)
+    Pin 4: TXD (transmite)
+    Pin 5: RTS (no se usa)
+    Pin 6: 0V (GND)
+  *Verificar contra el manual del CLICK (C0-USER-M) antes de cablear.
+
+  Conector UART del LR900-F (GH1.25 de 4 pines, incluido con el radio):
+    5V  / TX / RX / GND  (verificar serigrafía del módulo)
+
+  CABLEADO (cruzar TX↔RX):
+
+   PLC CLICK Puerto 2          MAX3232               LR900-F (UART GH1.25)
+   (RJ12)                      (módulo)
+   ┌──────────────┐        ┌──────────────┐         ┌──────────────┐
+   │ Pin 4 TXD ●──┼───────►│ R1IN    R1OUT├────────►│ RX           │
+   │ Pin 3 RXD ●──┼◄───────┤ T1OUT   T1IN │◄────────┤ TX           │
+   │ Pin 1 GND ●──┼────┬───┤ GND      GND ├────┬────┤ GND          │
+   │ Pin 2 +5V ●──┼────┼──►│ VCC          │    │    │              │
+   └──────────────┘    │   └──────────────┘    │    │ 5V ◄─────────┼── DC-DC
+                       └───────────────────────┘    └──────────────┘   12→5V
+                            (GND COMÚN entre PLC, MAX3232 y radio)
+
+  NOTAS:
+  - El radio consume hasta 500mA@5V al transmitir: aliméntalo del DC-DC
+    12→5V (no del pin 2 del PLC; ese pin solo para el MAX3232).
+  - Lado RS-232 del MAX3232: si tu módulo trae conector DB9, usa un cable
+    RJ12→DB9 o corta un cable RJ12 e identifica pines con multímetro.
+  - Cable corto (<1 m) entre PLC, convertidor y radio, dentro del gabinete.
+  - La antena SIEMPRE conectada antes de energizar el radio.
+
+  2.3 ALIMENTACIÓN SOLAR DEL SITIO REMOTO
+  --------------------------------------------------------------
+                 ┌──────────────┐
+                 │ PANEL SOLAR  │
+                 │ 100W / 12V   │
+                 └──────┬───────┘
+                        ▼
+                 ┌──────────────┐      ┌─────────────────┐
+                 │ CONTROLADOR  ├─────►│ BATERÍA 12V     │
+                 │ CARGA 10-20A │◄─────┤ 60Ah AGM/LiFePO4│
+                 │ (PWM o MPPT) │      └─────────────────┘
+                 └──────┬───────┘
+                        │ Salida 12V a cargas
+             ┌──────────┴────────────┐
+             ▼                       ▼
+      ┌─────────────┐         ┌─────────────┐
+      │ DC-DC 12→24V│         │ DC-DC 12→5V │
+      │ 3A (boost)  │         │ 3A (buck)   │
+      └──────┬──────┘         └──────┬──────┘
+             ▼                       ▼
+      PLC CLICK + módulo       Radio LR900-F
+      analógico + sensor       (y MAX3232 si se
+      (lazo 4-20mA)            prefiere no usar
+                               el 5V del PLC)
+
+  CÁLCULO DE CONSUMO (aprox.):
+    PLC C0-02DD2-D + C0-04AD-1 :  ~4.0 W
+    Sensor (lazo 20mA @ 24V)   :  ~0.5 W
+    Radio LR900-F (promedio)   :  ~1.0 W
+    Pérdidas convertidores     :  ~1.0 W
+    ───────────────────────────────────
+    TOTAL                      :  ~6.5 W  →  ~156 Wh/día
+
+    Panel 100W (4-5 h sol pico) → 400-500 Wh/día  ✓ (margen amplio)
+    Batería 60Ah×12V = 720 Wh   → ~2 días de autonomía al 50% descarga ✓
+
+  2.4 SITIO BASE (RECEPTOR)
+  --------------------------------------------------------------
+  El segundo LR900-F se conecta por USB-C directo a la PC/laptop.
+  El chip CP2102 interno crea un puerto COM virtual (driver Silicon
+  Labs CP210x; Windows 10/11 lo instala solo).
+  Alternativa sin PC: celular/tablet Android + cable OTG + app de
+  maestro Modbus RTU (p.ej. "Modbus Monitor Advanced").
+
+
+========================================
+  3. CONFIGURACIÓN DE LOS RADIOS LR900-F
+========================================
+
+  Los LR900-F vienen emparejados de fábrica en modo transparente
+  (diseñados para MAVLink, pero transmiten CUALQUIER dato serial).
+  Parámetros de fábrica: 57600 baudios, 8N1.
+
+  OPCIÓN RECOMENDADA (no tocar los radios):
+  - Dejar los radios en 57600 y configurar el Puerto 2 del CLICK
+    a 57600 baudios (el CLICK soporta hasta 115200).
+
+  Si necesitas cambiar parámetros (canal, potencia, baudios):
+  - Conectar el radio por USB-C a la PC y usar la herramienta de
+    configuración de Micoair (descarga en micoair.com, sección
+    LR900) o comandos AT según el manual del fabricante.
+  - Ambos radios deben tener EXACTAMENTE los mismos parámetros de
+    radio (frecuencia/canal, air rate, NET ID) para enlazarse.
+  - Potencia de TX: usar la máxima permitida (27 dBm / 500 mW).
+    En México la banda 902-928 MHz es de uso libre (IFT), igual
+    que en EE.UU. (FCC).
+
+  LED del radio: encendido fijo o parpadeo según estado de enlace
+  (ver manual). Prueba de banco: conecta ambos radios a 2 puertos
+  USB y verifica eco de datos con un terminal serial antes de
+  instalar en campo.
+
+
+========================================
+  4. CONFIGURACIÓN DEL PLC CLICK (Modbus RTU esclavo)
+========================================
+
+  En Click Programming Software:
+    Setup → Com Port Setup → Port 2:
+      Protocol      : Modbus RTU (esclavo)
+      Node Address  : 1
+      Baud Rate     : 57600     ← igual que el radio
+      Parity        : None (Ninguna)
+      Data Bits     : 8
+      Stop Bits     : 1
+      Response Delay: 0 ms (aumentar a 5-10 ms si hay errores)
+
+  NO se requiere ningún cambio en el programa ladder: los registros
+  DS son accesibles por Modbus automáticamente.
+
+  MAPA MODBUS DE LOS DATOS (registros holding, función 03):
+  ┌──────────┬───────────────┬────────────────────────────────┐
+  │ Registro │ Dir. Modbus   │ Descripción                    │
+  │ CLICK    │ (holding reg) │                                │
+  ├──────────┼───────────────┼────────────────────────────────┤
+  │ DS1      │ 400001        │ Valor crudo ADC (0-4095)       │
+  │ DS2      │ 400002        │ NIVEL EN MM (0-5000)  ◄── DATO │
+  │ DS3      │ 400003        │ Setpoint nivel alto (mm)       │
+  │ DS4      │ 400004        │ Setpoint nivel bajo (mm)       │
+  │ DS5      │ 400005        │ Setpoint bomba ON (mm)         │
+  │ DS6      │ 400006        │ Setpoint bomba OFF (mm)        │
+  └──────────┴───────────────┴────────────────────────────────┘
+  Bits (función 01, coils): Y001 bomba, Y002 alarma alta,
+  Y003 alarma baja, C003 bit de alarma (ver direccionamiento
+  Modbus del CLICK en el manual, apéndice de mapeo).
+
+  IMPORTANTE - TIEMPOS: el enlace LoRa agrega retardo (0.2 a 2 s
+  según air rate). En el software maestro configurar:
+    - Timeout de respuesta : 3000 ms
+    - Reintentos           : 2
+    - Intervalo de sondeo  : cada 5-10 segundos (suficiente para
+      nivel de agua; NO sondear cada 100 ms, satura el radio)
+    - Leer pocos registros por consulta (DS1-DS6 en una sola).
+
+
+========================================
+  5. SOFTWARE EN EL SITIO BASE (3 opciones)
+========================================
+
+  OPCIÓN A - Python (incluido en este repo: lectura_nivel_lora.py)
+  ----------------------------------------------------------------
+  - Instalar Python 3 y:  pip install pymodbus pyserial
+  - Editar el puerto COM en el script y ejecutar:
+      python lectura_nivel_lora.py
+  - Muestra el nivel cada 10 s y guarda histórico en nivel_log.csv.
+
+  OPCIÓN B - Node-RED (tablero web gratuito, recomendado)
+  ----------------------------------------------------------------
+  - Instalar Node-RED + paquete "node-red-contrib-modbus" y
+    "node-red-dashboard".
+  - Nodo "Modbus Read": FC3, dirección 1 (DS2), cantidad 6,
+    esclavo 1, puerto serial COMx a 57600 8N1, poll 10 s.
+  - Conectar a un nodo "gauge" del dashboard: tanque visible
+    desde el navegador (y desde el celular en la misma red).
+
+  OPCIÓN C - App Android (sin PC)
+  ----------------------------------------------------------------
+  - Celular + cable USB-OTG + app maestro Modbus RTU
+    (p.ej. "Modbus Monitor Advanced"): leer holding register
+    400002, esclavo 1, 57600 8N1.
+
+
+========================================
+  6. ANTENAS Y LÍNEA DE VISTA (¡CRÍTICO PARA 5 KM!)
+========================================
+
+  A 915 MHz el enlace necesita LÍNEA DE VISTA entre antenas.
+  Los "30 km" del fabricante son con línea de vista perfecta
+  (dron en el aire). En tierra, 5 km se logran solo si NO hay
+  cerros ni arboledas bloqueando el trayecto.
+
+  ⚠ SEGÚN EL PERFIL DE ELEVACIÓN QUE COMPARTISTE: hay una cresta
+  de ~1,150 m entre los extremos (~1,085 m y ~985 m). Un cerro de
+  70+ m sobre la línea BLOQUEA totalmente la señal; subir la
+  antena 6-12 m con un mástil NO lo compensa. Opciones:
+
+  1. REUBICAR una de las antenas (o el punto base) de modo que
+     exista línea de vista directa. Verificar con la herramienta
+     gratuita "Radio Mobile" o heywhatsthat.com (perfil de LOS).
+  2. REPETIDOR EN LA CRESTA: un nodo solar pequeño en el punto
+     alto con dos radios espalda-con-espalda (RX de un lado,
+     TX del otro, unidos por sus UART). Requiere 2 radios más
+     y un kit solar pequeño (panel 20W + batería 12Ah + DC-DC 5V).
+  3. Si el perfil que compartiste es de OTRO tramo (solo 1.2 km),
+     confirmar el perfil real de los 5 km antes de comprar mástiles.
+
+  RECOMENDACIONES DE INSTALACIÓN:
+  - Mástil de 6-12 m en cada extremo; las antenas más altas que
+    árboles y construcciones cercanas.
+  - Zona de Fresnel a 915 MHz y 5 km: ~20 m de radio a mitad del
+    trayecto; mantenerla lo más despejada posible.
+  - Mejorar alcance sustituyendo las antenas incluidas (~2-3 dBi)
+    por antenas omni de 5-8 dBi con conector RP-SMA, o yagi/panel
+    direccional de 9-12 dBi apuntadas entre sí (enlace fijo
+    punto a punto = ideal direccional).
+  - Cable coaxial corto y de baja pérdida (LMR-240/400, <5 m);
+    cada metro de coaxial barato (RG-58) pierde señal.
+  - Radios y conexiones dentro de gabinete; drip-loop en cables;
+    protector de descargas (coaxial con gas discharge tube) y
+    tierra física en el mástil (zona de tormentas).
+
+
+========================================
+  7. LISTA DE EQUIPOS COMPLETA (BOM)
+========================================
+
+  YA CONTEMPLADO EN EL PROYECTO BASE:
+  1. PLC CLICK C0-02DD2-D
+  2. Módulo analógico C0-04AD-1
+  3. Sensor de nivel sumergible 0-5m, 4-20mA, 24VDC (foto)
+  4. Gabinete IP65, riel DIN, borneras, cable apantallado
+
+  TELEMETRÍA (nuevo):
+  5. Par de radios Micoair LR900-F 915 MHz (foto)         ~$75 USD/par
+  6. Módulo convertidor RS232↔TTL (MAX3232)               ~$3-5
+  7. Cable RJ12 (para Puerto 2 del CLICK)                 ~$3
+  8. Antena omni 915 MHz 5-8 dBi ×2 (o yagi 9-12 dBi ×2)  ~$20-60
+  9. Cable coaxial LMR-240 con conectores RP-SMA ×2       ~$20-40
+  10. Mástil galvanizado 6-9 m ×2 + retenidas             según sitio
+  11. Protector de descargas coaxial ×2 + varilla tierra  ~$30-50
+
+  ENERGÍA SOLAR SITIO REMOTO (nuevo):
+  12. Panel solar 100W / 12V                              ~$60-90
+  13. Controlador de carga 12V 10-20A (MPPT recomendado)  ~$20-60
+  14. Batería 12V 60Ah (AGM o LiFePO4)                    ~$100-250
+  15. Convertidor DC-DC 12→24V 3A (aislado, riel DIN)     ~$15-25
+  16. Convertidor DC-DC 12→5V 3A (buck)                   ~$5-10
+  17. Fusibles/portafusibles, cable solar, estructura     ~$30-50
+
+  SITIO BASE:
+  18. Laptop/PC o mini-PC (o celular Android + cable OTG)
+  19. (Opcional, repetidor si no hay línea de vista):
+      2 radios LR900 extra + panel 20W + batería 12Ah + DC-DC
+
+  COSTO ESTIMADO TOTAL (sin PLC/sensor, sin mástiles): $380-700 USD
+
+
+========================================
+  8. PUESTA EN MARCHA PASO A PASO
+========================================
+
+  1. BANCO DE PRUEBAS (todo junto en la mesa, antes de ir al campo):
+     a. Cargar el programa ladder al PLC (programa_nivel_agua.txt).
+     b. Configurar Puerto 2: Modbus RTU esclavo, 57600 8N1, nodo 1.
+     c. Conectar sensor y verificar DS1/DS2 con el monitor del
+        software CLICK.
+     d. Conectar PLC → MAX3232 → radio #1; radio #2 → USB de la PC.
+     e. Correr lectura_nivel_lora.py: debe mostrar el nivel. Si
+        responde en la mesa, la parte "software" está terminada.
+  2. Verificar línea de vista real de 5 km (Radio Mobile /
+     heywhatsthat.com) y decidir: mástiles suficientes o repetidor.
+  3. Instalar kit solar en el tanque; medir 12/24/5V antes de
+     conectar cargas.
+  4. Montar antenas en mástiles, apuntarlas (si son direccionales),
+     conectar coaxial y tierra física.
+  5. Prueba de enlace: sondear desde el sitio base; si hay timeouts
+     frecuentes, revisar orientación de antenas, altura y bajar el
+     "air rate" del radio (más alcance, menos velocidad; el nivel
+     de agua necesita muy poco ancho de banda).
+  6. Dejar sondeo cada 10 s con registro CSV / dashboard Node-RED.
+
+================================================================================
+  NOTA SOBRE ALTERNATIVA DE BAJO CONSUMO
+================================================================================
+  Si en el futuro quieres minimizar el sistema solar, el PLC puede
+  sustituirse en el sitio remoto por un microcontrolador ESP32 con
+  módulo LoRa y un convertidor 4-20mA→3.3V (consumo total <0.5 W,
+  panel de 10-20W). El PLC CLICK sigue siendo la mejor opción si
+  además controlarás la bomba y válvula localmente, como está
+  previsto en el programa ladder de este repositorio.
+================================================================================
